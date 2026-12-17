@@ -2,6 +2,10 @@
 
 Newest first. Each release lists the steps the bot owner does around the deploy, then what changed.
 
+## Last Reddit code removed
+
+- The page buttons and Remove picker of a `/reddit list` opened before the removal no longer get their own "Reddit feeds were removed" reply. A press now gets the bot's usual invalid-button refusal. No such list can still be pressed: Discord expires a list's buttons long before now.
+
 ## Reddit feeds removed
 
 Reddit shut down its RSS feeds on 13 November 2026, and the final message of spec #137 has gone out, so the retired feature is removed.
