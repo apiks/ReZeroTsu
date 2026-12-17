@@ -222,8 +222,11 @@ func TestRemoveAutocompleteOffersOnlyTheInvokersSubscriptions(t *testing.T) {
 	}
 }
 
+// seedWeek loads two shows for the week of 2 Nov 2026 and sets the clock inside that week, so the week stays one
+// of the three loaded weeks whatever the real date.
 func seedWeek(t *testing.T) {
 	t.Helper()
+	t.Cleanup(animeschedule.SetClock(func() time.Time { return time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC) }))
 	t.Cleanup(animeschedule.Seed(map[string][]animeschedule.ShowEntry{
 		"2026-11-02": {
 			{Name: "Sousou no Frieren", Route: "frieren", Romaji: "Sousou no Frieren", English: "Frieren: Beyond Journey's End", Native: "葬送のフリーレン"},
