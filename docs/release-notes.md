@@ -4,7 +4,7 @@ Newest first. Each release lists the steps the bot owner does around the deploy,
 
 ## Last Reddit code removed
 
-- The page buttons and Remove picker of a `/reddit list` opened before the removal no longer get their own "Reddit feeds were removed" reply. A press now gets the bot's usual invalid-button refusal. No such list can still be pressed: Discord expires a list's buttons long before now.
+- The page buttons and Remove picker of a `/reddit list` opened before the removal no longer get their own "Reddit feeds were removed" reply. A page button now gets the usual "Invalid button. Run the command again.", and the Remove picker gets no reply, so Discord shows "This interaction failed". Neither can still be pressed: those lists were opened before 17 November.
 
 ## Reddit feeds removed
 
