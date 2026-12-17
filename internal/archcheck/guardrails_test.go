@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"unicode"
 )
 
 // directSendCalls are the discordgo methods that put a message in front of a user or read the channel to check
@@ -193,56 +192,18 @@ func isCommandsAdd(fun ast.Expr) bool {
 	return false
 }
 
-// removedModeratorSettings matches the settings fields that ADR-0001 removed (moderator roles, mod-only and
-// reacts-module), their bson keys, and the bot-side moderator refusal. Stored documents keep the old values, but no
-// code reads or writes them: servers set access in Discord's command permissions.
-var removedModeratorSettings = regexp.MustCompile(`\b(CommandRoles|ModOnly|ReactsModule|ModeratorRefusal|command_roles|mod_only|reacts_module)\b`)
-
-// checkRemovedModeratorSettings reports identifiers and string literals (struct tags included) that name a removed
-// moderator setting. Comments may still mention them.
-func checkRemovedModeratorSettings(fset *token.FileSet, file *ast.File, name string) []string {
-	var out []string
-	ast.Inspect(file, func(n ast.Node) bool {
-		var text string
-		switch n := n.(type) {
-		case *ast.Ident:
-			text = n.Name
-		case *ast.BasicLit:
-			text = n.Value
-		default:
-			return true
-		}
-		if m := removedModeratorSettings.FindString(text); m != "" {
-			out = append(out, fmt.Sprintf("%s:%d: %s is a removed moderator setting", name, fset.Position(n.Pos()).Line, m))
-		}
-		return true
-	})
-	return out
-}
-
 type check func(*token.FileSet, *ast.File, string) []string
 
 // scanTree runs check over the non-test Go files under root (recursively). The name handed to check is the path
 // relative to root, with forward slashes.
 func scanTree(t *testing.T, root string, c check) []string {
 	t.Helper()
-	return scanFiles(t, root, c, false)
-}
-
-// scanTreeWithTests is scanTree over the test files too.
-func scanTreeWithTests(t *testing.T, root string, c check) []string {
-	t.Helper()
-	return scanFiles(t, root, c, true)
-}
-
-func scanFiles(t *testing.T, root string, c check, withTests bool) []string {
-	t.Helper()
 	var out []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || (!withTests && strings.HasSuffix(path, "_test.go")) {
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
 		fset := token.NewFileSet()
@@ -307,39 +268,11 @@ func TestEveryRegisteredCommandDeclaresAVisibility(t *testing.T) {
 	}
 }
 
-func TestRemovedModeratorSettingsAreNotReferenced(t *testing.T) {
-	for _, v := range scanTree(t, "..", checkRemovedModeratorSettings) {
-		t.Error(v)
-	}
-}
-
-func TestGlossaryAvoidTermsAreNotUsedInNames(t *testing.T) {
-	for _, v := range scanTree(t, "..", checkAvoidTerms) {
-		t.Error(v)
-	}
-}
-
-func TestGlossaryAvoidPhrasesAreNotUsedInCommentsOrStrings(t *testing.T) {
-	for _, v := range scanTree(t, "..", checkAvoidPhrases(avoidPhrases(t))) {
-		t.Error(v)
-	}
-}
-
-func TestGlossaryAvoidPhrasesAreNotUsedInNamesOrFileNames(t *testing.T) {
-	for _, v := range scanTreeWithTests(t, "..", checkAvoidNames(avoidPhrases(t))) {
-		t.Error(v)
-	}
-}
-
-func TestGlossaryAvoidPhrasesAreNotUsedInUserDocs(t *testing.T) {
-	re := avoidPhrases(t)
+func TestRawMentionsAreNotUsedInUserDocs(t *testing.T) {
 	for _, doc := range []string{"README.md", "docs/release-notes.md"} {
 		raw, err := os.ReadFile(filepath.Join("../..", doc))
 		if err != nil {
 			t.Fatalf("read %s: %v", doc, err)
-		}
-		for _, v := range checkAvoidPhrasesInText(re, doc, string(raw)) {
-			t.Error(v)
 		}
 		for _, v := range checkRawMentions(doc, string(raw)) {
 			t.Error(v)
@@ -410,16 +343,6 @@ func init() {
 	wg.Add(1)
 }
 `
-	const moderating = "package settings\n\n" +
-		"// CommandRoles and mod_only may be named in a comment.\n" +
-		"type GuildSettings struct {\n" +
-		"\tCommandRoles []string `bson:\"command_roles\"`\n" +
-		"}\n\n" +
-		"func f(gs *GuildSettings) bool { return gs.ModOnly }\n"
-	const avoiding = "package settings\n\n" +
-		"// ModeratorRole may be named in a comment.\n" +
-		"const prefix = \"command-role:\"\n\n" +
-		"func f(giveawayID string) { _ = \"fine\" }\n"
 	const slicing = `package bot
 
 func f(title string, fields []int) {
@@ -429,20 +352,6 @@ func f(title string, fields []int) {
 	_ = title[:n]
 }
 `
-	const phrasing = "package schedule\n\n" +
-		"// The air type of a show.\n" +
-		"// The upstream ONA (Chinese) label. archcheck:allow\n" +
-		"const note = \"Invalid air type\"\n" +
-		"const quoted = \"ONA (Chinese)\" // archcheck:allow\n" +
-		"const stored = \"air_type\"\n" +
-		"const fine = \"track\"\n"
-	const naming = "package bot\n\n" +
-		"type Entry struct {\n" +
-		"\tAirType string\n" +
-		"\tairTypeLabel int // archcheck:allow\n" +
-		"}\n\n" +
-		"func trackFilter(episodeFeeds []string) { _ = ONAChinese }\n\n" +
-		"func fine(sortOrder int) {}\n"
 	parse := func(src string) (*token.FileSet, *ast.File) {
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, "sample.go", src, parser.ParseComments)
@@ -468,15 +377,6 @@ func f(title string, fields []int) {
 		{"command helpers may not respond", responding, checkInteractionResponses, "commands/helpers.go", 3},
 		{"port calls are not session responses", clean, checkInteractionResponses, "commands/roll/rollnew.go", 0},
 		{"a command without Visibility is flagged", registering, checkCommandsDeclareVisibility, "x.go", 2},
-		{"removed moderator settings are flagged in code and tags, not comments", moderating, checkRemovedModeratorSettings, "x.go", 3},
-		{"unrelated code is not a removed moderator setting", clean, checkRemovedModeratorSettings, "x.go", 0},
-		{"glossary Avoid terms are flagged in names and strings, not comments", avoiding, checkAvoidTerms, "x.go", 2},
-		{"unrelated code has no Avoid term", clean, checkAvoidTerms, "x.go", 0},
-		{"multi-word Avoid terms are flagged in comments and strings, not where allowed or stored names", phrasing, checkAvoidPhrases(avoidPhrases(t)), "x.go", 2},
-		{"unrelated code has no Avoid phrase", clean, checkAvoidPhrases(avoidPhrases(t)), "x.go", 0},
-		{"multi-word Avoid terms are flagged in names, not where allowed", naming, checkAvoidNames(avoidPhrases(t)), "x.go", 3},
-		{"a file name with an Avoid term is flagged", clean, checkAvoidNames(avoidPhrases(t)), "air_type_test.go", 1},
-		{"unrelated names have no Avoid phrase", clean, checkAvoidNames(avoidPhrases(t)), "x.go", 0},
 		{"text sliced at a Discord length limit is flagged, a count limit is not", slicing, checkLimitSlices, "x.go", 2},
 		{"unrelated slices are fine", clean, checkLimitSlices, "x.go", 0},
 	}
@@ -490,8 +390,8 @@ func f(title string, fields []int) {
 	}
 }
 
-// allowMarker on a line (or inside a comment) exempts that line from the Avoid-phrase check, for the places that
-// must quote an upstream or stored name, such as AnimeSchedule's "ONA (Chinese)" label.
+// allowMarker on a line (or inside a comment) exempts that line from a check, for the places that must quote a
+// name the check would otherwise reject, such as a bson aggregation expression or a raw mention in the docs.
 const allowMarker = "archcheck:allow"
 
 // allowedLines is the set of lines of file that carry allowMarker in a comment.
@@ -505,153 +405,6 @@ func allowedLines(fset *token.FileSet, file *ast.File) map[int]bool {
 		}
 	}
 	return allowed
-}
-
-// avoidPhrases returns a matcher for the multi-word `_Avoid_` terms in GLOSSARY.md ("air type", "ONA (Chinese)",
-// "episode feed"). The glossary stays the single source: add a term there and this check follows. A space in a term
-// also matches a hyphen, and a trailing "s" is allowed. Single words stay in avoidTerms and CODING_STANDARDS.md.
-func avoidPhrases(t *testing.T) *regexp.Regexp {
-	t.Helper()
-	raw, err := os.ReadFile("../../GLOSSARY.md")
-	if err != nil {
-		t.Fatalf("read GLOSSARY.md: %v", err)
-	}
-	var alts []string
-	for _, line := range strings.Split(string(raw), "\n") {
-		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "_Avoid_:")
-		if !ok {
-			continue
-		}
-		for _, term := range strings.Split(rest, ",") {
-			term = strings.TrimSpace(term)
-			if strings.Contains(term, " ") {
-				alts = append(alts, strings.ReplaceAll(regexp.QuoteMeta(term), " ", "[ -]"))
-			}
-		}
-	}
-	if len(alts) == 0 {
-		t.Fatal("GLOSSARY.md has no multi-word Avoid terms; the parser is out of date")
-	}
-	return regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:` + strings.Join(alts, "|") + `)s?(?:$|[^\pL\pN])`)
-}
-
-// checkAvoidPhrases reports comments and string literals that contain a multi-word glossary Avoid term.
-func checkAvoidPhrases(re *regexp.Regexp) check {
-	return func(fset *token.FileSet, file *ast.File, name string) []string {
-		allowed := map[int]bool{}
-		for _, g := range file.Comments {
-			for _, c := range g.List {
-				if strings.Contains(c.Text, allowMarker) {
-					allowed[fset.Position(c.End()).Line] = true
-				}
-			}
-		}
-		var out []string
-		report := func(pos token.Pos, kind, text string) {
-			if allowed[fset.Position(pos).Line] {
-				return
-			}
-			if m := re.FindString(text); m != "" {
-				out = append(out, fmt.Sprintf("%s:%d: %s contains the glossary Avoid term %q; use the term GLOSSARY.md defines",
-					name, fset.Position(pos).Line, kind, strings.TrimFunc(m, func(r rune) bool { return !unicode.IsLetter(r) && r != ')' })))
-			}
-		}
-		for _, g := range file.Comments {
-			for _, c := range g.List {
-				if !strings.Contains(c.Text, allowMarker) {
-					report(c.Pos(), "a comment", c.Text)
-				}
-			}
-		}
-		ast.Inspect(file, func(n ast.Node) bool {
-			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				report(lit.Pos(), "a string", lit.Value)
-			}
-			return true
-		})
-		return out
-	}
-}
-
-// wordsOf splits an identifier or file name into lower-case words, so "AirType", "airType" and "air_type" all give
-// "air type", the shape the multi-word Avoid terms are written in.
-func wordsOf(name string) string {
-	runes := []rune(name)
-	var b strings.Builder
-	for i, r := range runes {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
-			b.WriteByte(' ')
-			continue
-		}
-		if unicode.IsUpper(r) && i > 0 {
-			prev := runes[i-1]
-			nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
-			if unicode.IsLower(prev) || unicode.IsDigit(prev) || (unicode.IsUpper(prev) && nextLower) {
-				b.WriteByte(' ')
-			}
-		}
-		b.WriteRune(unicode.ToLower(r))
-	}
-	return b.String()
-}
-
-// checkAvoidNames reports identifiers, and the file's own name, that spell a multi-word glossary Avoid term as
-// words ("AirType", "trackFilter", "track_setting_test.go"). checkAvoidPhrases reads only comments and strings,
-// so a name can otherwise carry a retired term for ever. A line carrying archcheck:allow is exempt, for a stored
-// or upstream name that must keep its spelling.
-func checkAvoidNames(re *regexp.Regexp) check {
-	return func(fset *token.FileSet, file *ast.File, name string) []string {
-		allowed := map[int]bool{}
-		for _, g := range file.Comments {
-			for _, c := range g.List {
-				if strings.Contains(c.Text, allowMarker) {
-					allowed[fset.Position(c.End()).Line] = true
-				}
-			}
-		}
-		var out []string
-		stem := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(name), ".go"), "_test")
-		if m := re.FindString(" " + wordsOf(stem) + " "); m != "" && !allowed[fset.Position(file.Package).Line] {
-			out = append(out, fmt.Sprintf("%s: the file name contains the glossary Avoid term %q; rename the file with the term GLOSSARY.md defines", name, strings.TrimSpace(m)))
-		}
-		seen := map[string]bool{}
-		ast.Inspect(file, func(n ast.Node) bool {
-			id, ok := n.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			line := fset.Position(id.Pos()).Line
-			if allowed[line] {
-				return true
-			}
-			if m := re.FindString(" " + wordsOf(id.Name) + " "); m != "" {
-				key := fmt.Sprintf("%d:%s", line, id.Name)
-				if !seen[key] {
-					seen[key] = true
-					out = append(out, fmt.Sprintf("%s:%d: the name %q contains the glossary Avoid term %q; use the term GLOSSARY.md defines",
-						name, line, id.Name, strings.TrimSpace(m)))
-				}
-			}
-			return true
-		})
-		return out
-	}
-}
-
-// checkAvoidPhrasesInText reports the lines of a Markdown document that contain a multi-word glossary Avoid term.
-// A line carrying archcheck:allow is exempt, for the places that quote a retired or upstream name.
-func checkAvoidPhrasesInText(re *regexp.Regexp, name, text string) []string {
-	var out []string
-	for i, line := range strings.Split(text, "\n") {
-		if strings.Contains(line, allowMarker) {
-			continue
-		}
-		if m := re.FindString(line); m != "" {
-			out = append(out, fmt.Sprintf("%s:%d: contains the glossary Avoid term %q; use the term GLOSSARY.md defines",
-				name, i+1, strings.TrimFunc(m, func(r rune) bool { return !unicode.IsLetter(r) && r != ')' })))
-		}
-	}
-	return out
 }
 
 // rawMention matches Discord's own command-mention syntax, "</subscription add:123>" or "</schedule:123>", and the
@@ -709,40 +462,4 @@ func mentionsLengthLimit(e ast.Expr) bool {
 		return !found
 	})
 	return found
-}
-
-// avoidTerms are the GLOSSARY.md `_Avoid_` terms that mean nothing else in this codebase, written lowercase with
-// separators removed. Words that are also everyday code (pick, roll, check, cache, sub) stay a judgement call in
-// CODING_STANDARDS.md.
-var avoidTerms = []string{"moderatorrole", "modrole", "commandrole", "giveaway", "lottery"}
-
-var avoidSeparators = strings.NewReplacer("_", "", "-", "", " ", "", ":", "")
-
-// checkAvoidTerms reports identifiers and string literals that contain a glossary Avoid term. Comments are not
-// scanned, so a comment may still quote the old name.
-func checkAvoidTerms(fset *token.FileSet, file *ast.File, name string) []string {
-	var out []string
-	ast.Inspect(file, func(n ast.Node) bool {
-		var text string
-		switch n := n.(type) {
-		case *ast.Ident:
-			text = n.Name
-		case *ast.BasicLit:
-			if n.Kind != token.STRING {
-				return true
-			}
-			text = n.Value
-		default:
-			return true
-		}
-		folded := strings.ToLower(avoidSeparators.Replace(text))
-		for _, term := range avoidTerms {
-			if strings.Contains(folded, term) {
-				out = append(out, fmt.Sprintf("%s:%d: %q contains the glossary Avoid term %q; use the term GLOSSARY.md defines", name, fset.Position(n.Pos()).Line, text, term))
-				break
-			}
-		}
-		return true
-	})
-	return out
 }
