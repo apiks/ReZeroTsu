@@ -50,7 +50,7 @@ func TestTimetableEntryMediaTypeFromRoute(t *testing.T) {
 
 func TestDonghuaFlagIndependentOfMediaType(t *testing.T) {
 	ts := time.Date(2025, 1, 6, 12, 0, 0, 0, time.UTC)
-	a := TimetableAnime{Title: "S", Route: "s", AirType: "sub", EpisodeDate: ts, Donghua: true, // archcheck:allow the API's own field name
+	a := TimetableAnime{Title: "S", Route: "s", AirType: "sub", EpisodeDate: ts, Donghua: true,
 		MediaTypes: []MediaTypeRef{{Name: "TV", Route: "tv"}}}
 	got := processTimetable([]TimetableAnime{a})["2025-01-06"]
 	if len(got) != 1 || !got[0].Donghua || got[0].MediaType != MediaTV {
@@ -87,7 +87,7 @@ func TestTypeLabelCarriesTheMediaTypeThenDonghua(t *testing.T) {
 
 func TestDonghuaTimetableEntryIsItsBaseTypeAndDonghua(t *testing.T) {
 	ts := time.Date(2025, 1, 6, 12, 0, 0, 0, time.UTC)
-	a := TimetableAnime{Title: "S", Route: "s", AirType: "sub", EpisodeDate: ts, Donghua: true, // archcheck:allow the API's own field name
+	a := TimetableAnime{Title: "S", Route: "s", AirType: "sub", EpisodeDate: ts, Donghua: true,
 		MediaTypes: []MediaTypeRef{{Name: "Movie (Chinese)", Route: "movie-chinese"}}}
 	got := processTimetable([]TimetableAnime{a})["2025-01-06"]
 	if len(got) != 1 || got[0].MediaType != MediaMovie || !got[0].Donghua || got[0].TypeLabel() != "Movie · Donghua" {

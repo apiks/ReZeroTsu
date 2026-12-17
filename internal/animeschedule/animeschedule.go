@@ -43,7 +43,7 @@ type TimetableAnime struct {
 	DelayedFrom             time.Time      `json:"delayedFrom"`
 	DelayedUntil            time.Time      `json:"delayedUntil"`
 	Donghua                 bool           `json:"donghua"`
-	AirType                 string         `json:"airType"` // archcheck:allow the API's own field name
+	AirType                 string         `json:"airType"`
 	ImageVersionRoute       string         `json:"imageVersionRoute"`
 	MediaTypes              []MediaTypeRef `json:"mediaTypes"`
 }
@@ -579,7 +579,7 @@ func processTimetable(list []TimetableAnime) map[string][]ShowEntry {
 			delayed = a.DelayedText
 		}
 
-		track := trackOf(a.AirType) // archcheck:allow the API's own field name
+		track := trackOf(a.AirType)
 		byDate[date] = append(byDate[date], ShowEntry{
 			Name:              strings.TrimSpace(a.Title),
 			Romaji:            strings.TrimSpace(a.Romaji),

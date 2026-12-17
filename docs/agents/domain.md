@@ -42,7 +42,7 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
 
 When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
 
-An `_Avoid_` term is enforced over the code, its comments and `README.md` by `go test ./internal/archcheck/`. After you add or change an `_Avoid_` line, run it: a term the code uses for something else, such as "display name" in help, fails there, and the entry is the thing to reword.
+`_Avoid_` terms are enforced by review, not by a test. Before you add an `_Avoid_` line, search the code for the term: if the code uses it for something else, such as "display name" in help, reword the entry.
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
