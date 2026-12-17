@@ -3,14 +3,16 @@
 #   scripts/check.sh        gofmt, build, vet, tests, golangci-lint (when installed)
 #   scripts/check.sh fast   gofmt and vet only (the pre-commit hook)
 #   scripts/check.sh fmt    gofmt only
-# gofmt reads tracked files only, so another worktree's unfinished files under .claude/ never fail this run.
+# Worktrees live in the repo under the ignored .claude/worktrees/. gofmt reads tracked and new files but skips
+# ignored ones, so a nested worktree never fails this run and a new file is checked before its first commit.
+# The ./... patterns below skip dot folders on their own.
 
 set -e
 cd "$(git rev-parse --show-toplevel)"
 
 mode="${1:-full}"
 
-unformatted=$(git ls-files '*.go' | xargs gofmt -l)
+unformatted=$(git ls-files --cached --others --exclude-standard -- '*.go' | xargs gofmt -l)
 if [ -n "$unformatted" ]; then
   echo "gofmt would change:"
   echo "$unformatted"
