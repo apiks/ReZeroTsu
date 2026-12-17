@@ -15,8 +15,8 @@ ZeroTsu.exe
 *.swo
 *~
 
-# Agent worktrees
-.claude/worktrees/
+# Agent worktrees: full checkouts nested in the repo (see scripts/check.sh)
+/.claude/worktrees/
 
 # Local Go cache
 .cache/
